@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pandoc -t markdown \"Absolutely.docx\" -o /c/Users/Loki/AppData/Local/Temp/claude/C--xampp-htdocs-xchange/5a40ca10-7620-4e52-af32-fdecdbaa9a76/scratchpad/spec.md)",
+      "Read(//c/Users/Loki/AppData/Local/Temp/claude/C--xampp-htdocs-xchange/5a40ca10-7620-4e52-af32-fdecdbaa9a76/scratchpad/**)"
+    ]
+  }
+}

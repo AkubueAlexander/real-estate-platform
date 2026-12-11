@@ -1,0 +1,545 @@
+<?php
+require_once __DIR__ . '/../core/bootstrap.php';
+require_once __DIR__ . '/models/LeadAdmin.php';
+require_once __DIR__ . '/includes/admin-pagination.php';
+
+Auth::requireRole(['admin', 'super_admin']);
+
+$pageTitle = 'Leads';
+$adminActive = 'leads.php';
+
+$me = Auth::user();
+$isSuper = ($me['role'] ?? '') === 'super_admin';
+
+$validDate = static fn(string $d): string =>
+    preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) !== false ? $d : '';
+
+$filters = [
+    'keyword'   => trim((string)($_GET['q'] ?? '')),
+    'status'    => (string)($_GET['status'] ?? ''),
+    'source'    => (string)($_GET['source'] ?? ''),
+    'date_from' => $validDate((string)($_GET['from'] ?? '')),
+    'date_to'   => $validDate((string)($_GET['to'] ?? '')),
+];
+if ($filters['date_from'] && $filters['date_to'] && $filters['date_from'] > $filters['date_to']) {
+    [$filters['date_from'], $filters['date_to']] = [$filters['date_to'], $filters['date_from']];
+}
+
+$perPage = 20;
+$total   = LeadAdmin::adminCount($filters);
+$pages   = max(1, (int)ceil($total / $perPage));
+$page    = min($pages, max(1, (int)($_GET['page'] ?? 1)));   // clamp to a real page
+$leads   = LeadAdmin::adminList($filters, $page, $perPage);
+$stats   = LeadAdmin::stats($filters);
+$counts  = LeadAdmin::statusCounts($filters);
+$staff   = LeadAdmin::staff();
+$convRate = rtrim(rtrim(number_format((float)$stats['conversion'], 1), '0'), '.');
+
+$notices = [
+    'status' => 'Lead status updated.',
+    'deleted' => 'Lead deleted.',
+];
+$errors = [
+    'invalid' => 'That request could not be processed. Please try again.',
+    'notfound' => 'Lead not found.',
+    'forbidden' => 'You do not have permission to do that.',
+    'failed' => 'Nothing was changed.',
+];
+$notice = $notices[$_GET['notice'] ?? ''] ?? null;
+$error = $errors[$_GET['error'] ?? ''] ?? null;
+
+$label = static fn(string $v): string => ucwords(str_replace('_', ' ', $v));
+
+$statusVariant = static fn(string $s): string => match ($s) {
+    'new' => 'primary',
+    'contacted' => 'info',
+    'inspection_scheduled' => 'warning',
+    'negotiating' => 'dark',
+    'closed' => 'success',
+    'lost' => 'danger',
+    default => 'secondary',
+};
+
+$returnQuery = (string)($_SERVER['QUERY_STRING'] ?? '');
+
+// Pipeline chip link: keeps search + source, swaps status.
+$chipUrl = static function (string $status) use ($filters): string {
+    $q = array_filter([
+        'q'      => $filters['keyword'],
+        'source' => $filters['source'],
+        'from'   => $filters['date_from'],
+        'to'     => $filters['date_to'],
+        'status' => $status,
+    ], static fn($v) => $v !== '');
+    return 'leads.php' . ($q ? '?' . http_build_query($q) : '');
+};
+
+$actionForm = static function (int $id, string $action, string $icon, string $btn, string $title, ?array $confirm = null) use ($returnQuery): string {
+    $attrs = '';
+    if ($confirm) {
+        $attrs = ' data-confirm="1"'
+            . ' data-confirm-title="' . e($confirm['title']) . '"'
+            . ' data-confirm-message="' . e($confirm['message']) . '"'
+            . ' data-confirm-ok="' . e($confirm['ok']) . '"'
+            . ' data-confirm-tone="' . e($confirm['tone'] ?? 'warning') . '"';
+    }
+    return '<form method="post" action="leads-action.php" class="d-inline"' . $attrs . '>'
+        . Security::csrfField()
+        . '<input type="hidden" name="id" value="' . $id . '">'
+        . '<input type="hidden" name="action" value="' . e($action) . '">'
+        . '<input type="hidden" name="return" value="' . e($returnQuery) . '">'
+        . '<button type="submit" class="btn ' . $btn . ' btn-sm" title="' . e($title) . '"><i class="bi ' . $icon . '"></i></button>'
+        . '</form>';
+};
+
+include __DIR__ . '/includes/admin-header.php';
+?>
+
+<style>
+  /* ---------- Toasts ---------- */
+  #uxToasts{position:fixed;top:1rem;right:1rem;z-index:2000;display:flex;flex-direction:column;gap:.6rem;width:min(360px,calc(100vw - 2rem))}
+  .ux-toast{display:flex;align-items:flex-start;gap:.75rem;background:#fff;border-radius:14px;padding:.85rem 1rem;box-shadow:0 10px 30px rgba(16,24,40,.18);border-left:4px solid var(--c);position:relative;overflow:hidden;animation:uxIn .3s cubic-bezier(.2,.9,.3,1.2)}
+  .ux-toast.out{animation:uxOut .25s forwards}
+  .ux-toast .ico{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);flex:none;font-size:1.05rem}
+  .ux-toast .msg{font-size:.875rem;line-height:1.35;color:#1d2939;padding-top:.3rem;flex:1}
+  .ux-toast .x{border:0;background:none;color:#98a2b3;font-size:1.1rem;line-height:1;padding:0}
+  .ux-toast .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--c);width:100%;animation:uxBar 4s linear forwards}
+  .ux-toast.success{--c:#12b76a}.ux-toast.error{--c:#f04438}.ux-toast.info{--c:#2e90fa}
+  @keyframes uxIn{from{opacity:0;transform:translateX(30px) scale(.96)}to{opacity:1;transform:none}}
+  @keyframes uxOut{to{opacity:0;transform:translateX(30px)}}
+  @keyframes uxBar{to{width:0}}
+
+  .stat-card{padding:.9rem 1rem;height:100%}
+.stat-card .n{font-size:1.6rem;font-weight:700;line-height:1.1;color:#1d2939}
+.stat-card .l{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#98a2b3;margin-top:.2rem}
+.stat-card .i{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+.stat-card .meter{height:4px;border-radius:99px;background:color-mix(in srgb,var(--c) 15%,#fff);overflow:hidden;margin-top:.55rem}
+.stat-card .meter span{display:block;height:100%;background:var(--c);border-radius:99px}
+
+  /* ---------- Confirm dialog ---------- */
+  #confirmModal .modal-content{border:0;border-radius:20px;box-shadow:0 24px 60px rgba(16,24,40,.3);overflow:hidden}
+  #confirmModal.modal.fade .modal-dialog{transform:scale(.9) translateY(10px);transition:transform .25s cubic-bezier(.2,.9,.3,1.3)}
+  #confirmModal.modal.show .modal-dialog{transform:none}
+  .cf-ico{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;margin:0 auto 1rem;font-size:1.9rem;color:var(--c);background:color-mix(in srgb,var(--c) 13%,#fff);box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 7%,#fff)}
+  .cf-warning{--c:#f79009}.cf-danger{--c:#f04438}.cf-success{--c:#12b76a}
+  #confirmOk{background:var(--c);border-color:var(--c);color:#fff;border-radius:10px;padding:.5rem 1.2rem}
+  #confirmOk:hover{filter:brightness(.92)}
+  #confirmModal .btn-light{border-radius:10px;padding:.5rem 1.2rem}
+
+  /* ---------- View modal ---------- */
+  .uv-avatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;font-weight:700;color:#fff;background:linear-gradient(135deg,#0f766e,#14b8a6)}
+  .uv-grid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem 1rem}
+  .uv-grid dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:#98a2b3;margin:0}
+  .uv-grid dd{margin:0;font-size:.9rem;color:#1d2939;word-break:break-word}
+  .uv-msg{background:#f8fafc;border-radius:12px;padding:.8rem 1rem;font-size:.875rem;color:#1d2939;white-space:pre-wrap;word-break:break-word}
+  .modal-content.ux{border:0;border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.25)}
+
+  /* ---------- Pipeline chips ---------- */
+  .pipe{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+  .pipe a{display:inline-flex;align-items:center;gap:.45rem;padding:.4rem .85rem;border-radius:999px;background:#fff;border:1px solid #eaecf0;color:#475467;font-size:.8rem;text-decoration:none;transition:.15s}
+  .pipe a b{background:#f2f4f7;border-radius:999px;padding:.05rem .5rem;font-size:.72rem;color:#344054}
+  .pipe a:hover{border-color:#14b8a6;color:#0f766e}
+  .pipe a.on{background:#0f766e;border-color:#0f766e;color:#fff}
+  .pipe a.on b{background:rgba(255,255,255,.2);color:#fff}
+</style>
+
+<h1 class="h4 fw-bold text-ex-navy mb-1">Leads</h1>
+<p class="text-ex-muted small mb-3">Enquiries sent to agents about listings. <?= number_format($total) ?> found.</p>
+
+<div id="uxToasts" aria-live="polite"></div>
+
+<?php
+$statCards = [
+    ['Total leads',  $stats['total'],      'bi-inboxes',       '#0f766e'],
+    ['Registered',   $stats['registered'], 'bi-person-check',  '#2e90fa'],
+    ['Guests',       $stats['guests'],     'bi-person-dash',   '#667085'],
+    ['Closed',       $stats['closed'],     'bi-check2-circle', '#12b76a'],
+    ['Lost',         $stats['lost'],       'bi-x-circle',      '#f04438'],
+];
+?>
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-3" id="statsRow">
+  <?php foreach ($statCards as [$lbl, $num, $ico, $clr]): ?>
+    <div class="col">
+      <div class="admin-card stat-card d-flex align-items-center justify-content-between" style="--c:<?= e($clr) ?>">
+        <div>
+          <div class="n"><?= number_format($num) ?></div>
+          <div class="l"><?= e($lbl) ?></div>
+        </div>
+        <span class="i"><i class="bi <?= e($ico) ?>"></i></span>
+      </div>
+    </div>
+  <?php endforeach; ?>
+  <div class="col">
+    <div class="admin-card stat-card" style="--c:#7a5af8">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <div class="n"><?= e($convRate) ?>%</div>
+          <div class="l">Conversion</div>
+        </div>
+        <span class="i"><i class="bi bi-percent"></i></span>
+      </div>
+      <div class="meter"><span style="width:<?= (float)$stats['conversion'] ?>%"></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="pipe">
+  <a href="<?= e($chipUrl('')) ?>" class="<?= $filters['status'] === '' ? 'on' : '' ?>">All <b><?= number_format(array_sum($counts)) ?></b></a>
+  <?php foreach (LeadAdmin::STATUSES as $s): ?>
+    <a href="<?= e($chipUrl($s)) ?>" class="<?= $filters['status'] === $s ? 'on' : '' ?>"><?= e($label($s)) ?> <b><?= number_format($counts[$s]) ?></b></a>
+  <?php endforeach; ?>
+</div>
+
+<div class="admin-card p-3 mb-3">
+  <form class="row g-2 align-items-end" method="get">
+  <div class="col-md-4">
+    <label class="form-label small mb-1">Search</label>
+    <input type="text" name="q" class="form-control form-control-sm" placeholder="Lead name, email, phone, property or agent" value="<?= e($filters['keyword']) ?>">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Status</label>
+    <select name="status" class="form-select form-select-sm">
+      <option value="">All Statuses</option>
+      <?php foreach (LeadAdmin::STATUSES as $s): ?>
+        <option value="<?= e($s) ?>" <?= $filters['status'] === $s ? 'selected' : '' ?>><?= e($label($s)) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Source</label>
+    <select name="source" class="form-select form-select-sm">
+      <option value="">All Sources</option>
+      <?php foreach (LeadAdmin::SOURCES as $s): ?>
+        <option value="<?= e($s) ?>" <?= $filters['source'] === $s ? 'selected' : '' ?>><?= e($label($s)) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1" for="fFrom">Start date</label>
+    <input type="date" name="from" id="fFrom" class="form-control form-control-sm" value="<?= e($filters['date_from']) ?>">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1" for="fTo">End date</label>
+    <input type="date" name="to" id="fTo" class="form-control form-control-sm" value="<?= e($filters['date_to']) ?>">
+  </div>
+  <div class="col-12 d-flex gap-2">
+    <button class="btn btn-ex-green btn-sm" type="submit"><i class="bi bi-search"></i> Filter</button>
+    <a class="btn btn-light btn-sm" href="leads.php">Reset</a>
+  </div>
+</form>
+</div>
+
+<div class="admin-card p-3">
+  <div class="table-responsive">
+    <table class="table admin-table mb-2">
+      <thead>
+        <tr><th>Lead</th><th>Property</th><th>Agent</th><th>Source</th><th>Status</th><th>Assigned to</th><th>Received</th><th style="width:140px;">Actions</th></tr>
+      </thead>
+      <tbody>
+        <?php foreach ($leads as $l): ?>
+        <?php
+          $lid = (int)$l['id'];
+          $sv = $statusVariant($l['status']);
+          $guest = empty($l['buyer_user_id']);
+        ?>
+        <tr>
+          <td>
+            <div class="fw-semibold small">
+              <?= e($l['lead_name'] ?: 'Unknown') ?>
+              <?php if ($guest): ?><span class="badge bg-secondary-subtle text-secondary ms-1">Guest</span><?php endif; ?>
+            </div>
+            <div class="text-ex-muted small"><?= e($l['lead_email'] ?: ($l['lead_phone'] ?: '—')) ?></div>
+          </td>
+          <td class="small"><?= e($l['property_title'] ?: '—') ?></td>
+          <td class="small"><?= e($l['agent_name'] ?: '—') ?></td>
+          <td class="small"><?= e($label($l['source'])) ?></td>
+          <td><span class="badge bg-<?= $sv ?>-subtle text-<?= $sv ?>"><?= e($label($l['status'])) ?></span></td>
+          <td class="small"><?= e($l['assignee_name'] ?: '—') ?></td>
+          <td class="small"><?= e(date('M j, Y', strtotime($l['created_at']))) ?></td>
+          <td>
+            <button type="button" class="btn btn-outline-secondary btn-sm js-view" data-id="<?= $lid ?>" title="View"><i class="bi bi-eye"></i></button>
+            <button type="button" class="btn btn-outline-primary btn-sm js-edit" data-id="<?= $lid ?>" title="Edit"><i class="bi bi-pencil"></i></button>
+            <?php if ($isSuper): ?>
+              <?= $actionForm($lid, 'delete', 'bi-trash', 'btn-outline-danger', 'Delete', [
+                  'title' => 'Delete lead?',
+                  'message' => 'The lead from ' . ($l['lead_name'] ?: 'this contact') . ' will be permanently deleted. This cannot be undone.',
+                  'ok' => 'Yes, delete', 'tone' => 'danger']) ?>
+            <?php endif; ?>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+        <?php if (empty($leads)): ?>
+        <tr><td colspan="8" class="text-center text-ex-muted py-4">No leads found.</td></tr>
+        <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+  <?= admin_pagination($page, $total, $perPage, 'leads') ?>
+</div>
+
+<!-- ================= VIEW MODAL ================= -->
+<div class="modal fade" id="viewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content ux">
+      <div class="modal-header border-0 pb-0">
+        <h2 class="h6 fw-bold mb-0">Lead details</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="viewBody">
+        <div class="text-center text-ex-muted py-4"><div class="spinner-border spinner-border-sm"></div></div>
+      </div>
+      <div class="modal-footer border-0 pt-0" id="viewFooter"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= EDIT MODAL ================= -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content ux" id="editForm" novalidate>
+      <?= Security::csrfField() ?>
+      <input type="hidden" name="id" id="editId">
+      <div class="modal-header border-0 pb-0">
+        <h2 class="h6 fw-bold mb-0">Edit lead</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-6">
+            <label class="form-label small mb-1" for="fStatus">Status</label>
+            <select class="form-select form-select-sm" name="status" id="fStatus">
+              <?php foreach (LeadAdmin::STATUSES as $s): ?>
+                <option value="<?= e($s) ?>"><?= e($label($s)) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-1" for="fAssign">Assigned to</label>
+            <select class="form-select form-select-sm" name="assigned_to" id="fAssign">
+              <option value="">Unassigned</option>
+              <?php foreach ($staff as $s): ?>
+                <option value="<?= (int)$s['id'] ?>"><?= e($s['full_name']) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+        </div>
+
+        <div id="guestFields">
+          <div class="mb-3">
+            <label class="form-label small mb-1" for="fName">Guest name</label>
+            <input type="text" class="form-control form-control-sm" name="guest_name" id="fName" maxlength="150">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small mb-1" for="fEmail">Guest email</label>
+            <input type="email" class="form-control form-control-sm" name="guest_email" id="fEmail" maxlength="190">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="fPhone">Guest phone</label>
+            <input type="text" class="form-control form-control-sm" name="guest_phone" id="fPhone" maxlength="20">
+            <div class="invalid-feedback"></div>
+          </div>
+        </div>
+        <p class="small text-ex-muted mb-0 d-none" id="buyerNote"><i class="bi bi-info-circle"></i> This lead belongs to a registered buyer, so contact details come from their profile.</p>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-ex-green btn-sm" id="editSave"><i class="bi bi-check2"></i> Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ================= CONFIRM MODAL ================= -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content cf-warning" id="confirmBox">
+      <div class="modal-body text-center p-4">
+        <div class="cf-ico"><i class="bi bi-exclamation-triangle" id="confirmIcon"></i></div>
+        <h2 class="h5 fw-bold mb-2" id="confirmTitle">Are you sure?</h2>
+        <p class="text-secondary small mb-4" id="confirmMsg"></p>
+        <div class="d-flex gap-2 justify-content-center">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn" id="confirmOk">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.__flash = <?= json_encode(['notice' => $notice, 'error' => $error], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+document.addEventListener('DOMContentLoaded', function () {
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const modal = id => bootstrap.Modal.getOrCreateInstance(document.getElementById(id));
+  const ENDPOINT = 'leads-ajax.php';
+
+  /* ---------- Toasts ---------- */
+  const icons = {success: 'bi-check-circle-fill', error: 'bi-x-circle-fill', info: 'bi-info-circle-fill'};
+  function toast(message, type = 'success') {
+    const el = document.createElement('div');
+    el.className = 'ux-toast ' + type;
+    el.innerHTML = '<span class="ico"><i class="bi ' + icons[type] + '"></i></span>'
+      + '<div class="msg">' + esc(message) + '</div>'
+      + '<button class="x" aria-label="Close">&times;</button><span class="bar"></span>';
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+    el.querySelector('.x').onclick = close;
+    $('#uxToasts').appendChild(el);
+    setTimeout(close, 4000);
+  }
+
+  if (window.__flash.notice) toast(window.__flash.notice, 'success');
+  if (window.__flash.error) toast(window.__flash.error, 'error');
+  if (window.__flash.notice || window.__flash.error) {
+    const u = new URL(location.href);
+    u.searchParams.delete('notice'); u.searchParams.delete('error');
+    history.replaceState(null, '', u.pathname + (u.search || ''));
+  }
+
+  /* ---------- Custom confirm ---------- */
+  const tones = {warning: 'bi-exclamation-triangle', danger: 'bi-trash3', success: 'bi-check2-circle'};
+  function confirmBox({title, message, ok = 'Confirm', tone = 'warning'}) {
+    return new Promise(resolve => {
+      const el = document.getElementById('confirmModal');
+      $('#confirmBox').className = 'modal-content cf-' + tone;
+      $('#confirmIcon').className = 'bi ' + (tones[tone] || tones.warning);
+      $('#confirmTitle').textContent = title;
+      $('#confirmMsg').textContent = message;
+      $('#confirmOk').textContent = ok;
+      let accepted = false;
+      $('#confirmOk').onclick = () => { accepted = true; modal('confirmModal').hide(); };
+      el.addEventListener('hidden.bs.modal', () => resolve(accepted), {once: true});
+      modal('confirmModal').show();
+    });
+  }
+
+  document.addEventListener('submit', async function (e) {
+    const f = e.target.closest('form[data-confirm]');
+    if (!f) return;
+    e.preventDefault();
+    const d = f.dataset;
+    const yes = await confirmBox({title: d.confirmTitle, message: d.confirmMessage, ok: d.confirmOk, tone: d.confirmTone});
+    if (yes) f.submit();
+  });
+
+  /* ---------- Helpers ---------- */
+  async function loadLead(id) {
+    const res = await fetch(ENDPOINT + '?id=' + encodeURIComponent(id), {headers: {'Accept': 'application/json'}});
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) throw new Error(json.message || 'Could not load lead.');
+    return json.lead;
+  }
+  const statusV = s => ({new:'primary', contacted:'info', inspection_scheduled:'warning', negotiating:'dark', closed:'success', lost:'danger'}[s] || 'secondary');
+
+  /* ---------- View modal ---------- */
+  function renderView(l) {
+    const initials = (l.name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+    $('#viewBody').innerHTML =
+      '<div class="d-flex align-items-center gap-3 mb-4">'
+      + '<div class="uv-avatar">' + esc(initials) + '</div>'
+      + '<div><div class="fw-bold">' + esc(l.name || 'Unknown')
+      + (l.is_guest ? ' <span class="badge bg-secondary-subtle text-secondary">Guest</span>' : ' <span class="badge bg-primary-subtle text-primary">Registered</span>') + '</div>'
+      + '<div class="small text-ex-muted">' + esc(l.email || '—') + '</div></div></div>'
+      + '<dl class="uv-grid mb-3">'
+      + '<div><dt>Status</dt><dd><span class="badge bg-' + statusV(l.status) + '-subtle text-' + statusV(l.status) + '">' + esc(l.status_label) + '</span></dd></div>'
+      + '<div><dt>Source</dt><dd>' + esc(l.source_label) + '</dd></div>'
+      + '<div><dt>Phone</dt><dd>' + esc(l.phone || '—') + '</dd></div>'
+      + '<div><dt>Assigned to</dt><dd>' + esc(l.assignee || 'Unassigned') + '</dd></div>'
+      + '<div><dt>Property</dt><dd>' + esc(l.property || '—') + '</dd></div>'
+      + '<div><dt>Agent</dt><dd>' + esc(l.agent || '—') + '</dd></div>'
+      + '<div><dt>Received</dt><dd>' + esc(l.created_at || '—') + '</dd></div>'
+      + '<div><dt>Last updated</dt><dd>' + esc(l.updated_at || '—') + '</dd></div>'
+      + '</dl>'
+      + '<div class="small text-uppercase text-ex-muted mb-1" style="font-size:.7rem;letter-spacing:.04em">Message</div>'
+      + '<div class="uv-msg">' + (l.message ? esc(l.message) : '<span class="text-ex-muted">No message left.</span>') + '</div>';
+    $('#viewFooter').innerHTML =
+      '<button type="button" class="btn btn-outline-primary btn-sm" id="viewToEdit" data-id="' + l.id + '"><i class="bi bi-pencil"></i> Edit lead</button>'
+      + '<button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Close</button>';
+  }
+
+  async function openView(id) {
+    $('#viewBody').innerHTML = '<div class="text-center text-ex-muted py-4"><div class="spinner-border spinner-border-sm"></div></div>';
+    $('#viewFooter').innerHTML = '';
+    modal('viewModal').show();
+    try { renderView(await loadLead(id)); }
+    catch (err) { modal('viewModal').hide(); toast(err.message, 'error'); }
+  }
+
+  /* ---------- Edit modal ---------- */
+  const form = document.getElementById('editForm');
+  const clearErrors = () => {
+    form.querySelectorAll('.is-invalid').forEach(i => i.classList.remove('is-invalid'));
+    form.querySelectorAll('.invalid-feedback').forEach(i => i.textContent = '');
+  };
+  const showErrors = errs => Object.entries(errs || {}).forEach(([name, msg]) => {
+    const input = form.elements[name];
+    if (!input) return;
+    input.classList.add('is-invalid');
+    const fb = input.parentElement.querySelector('.invalid-feedback');
+    if (fb) fb.textContent = msg;
+  });
+
+  async function openEdit(id) {
+    try {
+      const l = await loadLead(id);
+      clearErrors();
+      form.elements.id.value = l.id;
+      form.elements.status.value = l.status;
+      form.elements.assigned_to.value = l.assigned_to;
+      form.elements.guest_name.value = l.guest_name;
+      form.elements.guest_email.value = l.guest_email;
+      form.elements.guest_phone.value = l.guest_phone;
+      $('#guestFields').classList.toggle('d-none', !l.is_guest);
+      $('#buyerNote').classList.toggle('d-none', l.is_guest);
+      modal('editModal').show();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    clearErrors();
+    const btn = $('#editSave');
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving…';
+    try {
+      const res = await fetch(ENDPOINT, {method: 'POST', body: new FormData(form), headers: {'Accept': 'application/json'}});
+      const json = await res.json().catch(() => ({}));
+      if (json.ok) {
+        modal('editModal').hide();
+        toast(json.message, 'success');
+        setTimeout(() => location.reload(), 900);
+        return;
+      }
+      showErrors(json.errors);
+      toast(json.message || 'Could not save changes.', 'error');
+    } catch (err) {
+      toast('Network error. Please try again.', 'error');
+    }
+    btn.disabled = false;
+    btn.innerHTML = original;
+  });
+
+  /* ---------- Wiring ---------- */
+  document.addEventListener('click', function (e) {
+    const v = e.target.closest('.js-view');
+    if (v) return openView(v.dataset.id);
+    const ed = e.target.closest('.js-edit');
+    if (ed) return openEdit(ed.dataset.id);
+    const toEdit = e.target.closest('#viewToEdit');
+    if (toEdit) {
+      const id = toEdit.dataset.id;
+      const vm = document.getElementById('viewModal');
+      vm.addEventListener('hidden.bs.modal', () => openEdit(id), {once: true});
+      modal('viewModal').hide();
+    }
+  });
+});
+</script>
+
+<?php include __DIR__ . '/includes/admin-footer.php'; ?>

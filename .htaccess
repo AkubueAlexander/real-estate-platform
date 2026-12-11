@@ -1,0 +1,60 @@
+Options -Indexes -MultiViews
+RewriteEngine On
+
+# Deny direct access to sensitive directories
+RewriteRule ^(config|core|models|services|middleware|database)/ - [F,L]
+RewriteRule ^\.env - [F,L]
+
+# SEO-friendly URLs
+RewriteRule ^property/([a-z0-9-]+)/?$ property.php?slug=$1 [QSA,L]
+RewriteRule ^agent/([a-z0-9-]+)/?$ agent-profile.php?slug=$1 [QSA,L]
+RewriteRule ^estate/([a-z0-9-]+)/?$ estate.php?slug=$1 [QSA,L]
+RewriteRule ^blog/([a-z0-9-]+)/?$ blog-post.php?slug=$1 [QSA,L]
+
+# Extensionless URLs: /xchange/search -> /xchange/search.php
+# Relative rewrite (no leading slash, no %{REQUEST_URI}) so it works
+# whether this file lives in the root or in /xchange/, and so it does
+# not conflict with the .php -> extensionless redirect below.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+?)/?$ $1.php [QSA,L]
+
+# Redirect /xxx.php -> /xxx (GET/HEAD only), only if the .php file really exists
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{THE_REQUEST} \s(/[^?\s]+?)\.php[\s?] [NC]
+RewriteCond %{DOCUMENT_ROOT}%1.php -f
+RewriteRule ^ %1 [R=301,L,QSA,NE]
+
+# PHP upload limits (only applies when PHP runs as an Apache module)
+<IfModule mod_php.c>
+  php_value upload_max_filesize 12M
+  php_value post_max_size 120M
+  php_value memory_limit 256M
+  php_value max_file_uploads 30
+  php_value max_execution_time 120
+</IfModule>
+<IfModule mod_php7.c>
+  php_value upload_max_filesize 12M
+  php_value post_max_size 120M
+  php_value memory_limit 256M
+  php_value max_file_uploads 30
+  php_value max_execution_time 120
+</IfModule>
+<IfModule mod_php8.c>
+  php_value upload_max_filesize 12M
+  php_value post_max_size 120M
+  php_value memory_limit 256M
+  php_value max_file_uploads 30
+  php_value max_execution_time 120
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<FilesMatch "\.(env|sql|log)$">
+  Require all denied
+</FilesMatch>

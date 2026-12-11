@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EstateXchange — Plans built for Nigerian agents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#14213D;
+    --navy-deep:#0D1729;
+    --cream:#F7F4EE;
+    --gold:#C89B3C;
+    --gold-deep:#A87F2C;
+    --brick:#B65C38;
+    --slate:#34394A;
+    --slate-soft:#6B7280;
+    --green:#2F7A4F;
+    --line:#E4DFD3;
+    --card:#FFFFFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:var(--cream);
+    color:var(--slate);
+    font-family:'Inter',sans-serif;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  h1,h2,h3{font-family:'Fraunces',serif;color:var(--navy);}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px;}
+
+  /* HERO */
+  .hero{background:linear-gradient(180deg,var(--navy) 0%,var(--navy-deep) 100%);color:var(--cream);padding:76px 0 64px;position:relative;overflow:hidden;}
+  .hero::after{
+    content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;
+    border:1px solid rgba(200,155,60,0.18);border-radius:50%;
+  }
+  .hero::before{
+    content:"";position:absolute;right:-40px;top:-40px;width:280px;height:280px;
+    border:1px solid rgba(200,155,60,0.28);border-radius:50%;
+  }
+  .eyebrow{font-family:'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;font-size:12.5px;color:var(--gold);margin-bottom:18px;}
+  .hero h1{font-size:44px;font-weight:600;line-height:1.12;max-width:760px;color:#fff;}
+  .hero h1 em{font-style:italic;color:var(--gold);font-weight:500;}
+  .hero p.lede{font-size:17px;color:#C9CEDB;max-width:560px;margin-top:18px;}
+  .stat-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.12);border-radius:14px;margin-top:44px;overflow:hidden;max-width:820px;}
+  .stat{background:rgba(255,255,255,0.03);padding:22px 24px;}
+  .stat .num{font-family:'IBM Plex Mono',monospace;font-size:26px;color:var(--gold);font-weight:600;}
+  .stat .lbl{font-size:12.5px;color:#A9AFC0;margin-top:6px;}
+
+  /* SECTION HEADERS */
+  .section{padding:64px 0;}
+  .section-head{max-width:640px;margin-bottom:40px;}
+  .section-head .eyebrow{color:var(--brick);}
+  .section-head h2{font-size:30px;font-weight:600;}
+  .section-head p{color:var(--slate-soft);margin-top:10px;font-size:15px;}
+  .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px;max-width:900px;}
+  .legend div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:12.5px;color:var(--slate-soft);}
+  .legend b{display:block;color:var(--navy);font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:.02em;margin-bottom:4px;}
+
+  /* PRICING GRID */
+  .plans{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;}
+  .plan{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 22px 24px;
+    display:flex;flex-direction:column;position:relative;
+  }
+  .plan.premium{border:1px solid var(--gold);box-shadow:0 18px 40px -18px rgba(200,155,60,0.45);}
+  .plan.premium::before{
+    content:"MOST UPGRADED TO";font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.1em;
+    background:var(--gold);color:var(--navy-deep);padding:5px 10px;border-radius:20px;position:absolute;top:-13px;left:22px;font-weight:600;
+  }
+  .plan-name{font-family:'Fraunces',serif;font-size:20px;color:var(--navy);font-weight:600;}
+  .plan-tag{font-size:12.5px;color:var(--slate-soft);margin-top:3px;min-height:32px;}
+  .gauge-row{display:flex;align-items:center;gap:14px;margin:16px 0 14px;}
+  .gauge{
+    width:64px;height:64px;border-radius:50%;flex:none;
+    display:flex;align-items:center;justify-content:center;position:relative;
+  }
+  .gauge .hole{width:46px;height:46px;background:var(--card);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;}
+  .gauge .pct{font-family:'IBM Plex Mono',monospace;font-size:12.5px;font-weight:600;color:var(--navy);}
+  .gauge-label{font-size:11.5px;color:var(--slate-soft);line-height:1.35;}
+  .gauge-label b{color:var(--slate);display:block;font-size:12px;}
+  .price-row{margin:6px 0 4px;}
+  .price{font-family:'IBM Plex Mono',monospace;font-size:30px;font-weight:600;color:var(--navy);}
+  .price .per{font-size:13px;color:var(--slate-soft);font-family:'Inter',sans-serif;}
+  .vs-npc{font-size:12px;color:var(--green);margin-bottom:16px;font-weight:600;}
+  .feat-list{list-style:none;margin:6px 0 20px;flex:1;}
+  .feat-list li{font-size:13.5px;padding:7px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;}
+  .feat-list li:first-child{border-top:none;}
+  .feat-list li span:first-child{color:var(--slate-soft);}
+  .feat-list li span:last-child{font-weight:600;color:var(--navy);font-family:'IBM Plex Mono',monospace;font-size:13px;}
+  .cta{
+    display:block;text-align:center;padding:12px 0;border-radius:9px;font-weight:600;font-size:14px;
+    text-decoration:none;border:1px solid var(--navy);color:var(--navy);
+  }
+  .plan.premium .cta{background:var(--gold);border-color:var(--gold);color:var(--navy-deep);}
+  .upgrade-note{
+    margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--slate-soft);
+  }
+  .upgrade-note b{color:var(--brick);display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;font-family:'IBM Plex Mono',monospace;}
+
+  /* COMPARISON TABLE */
+  .compare{background:var(--navy);border-radius:18px;padding:40px 36px;color:var(--cream);}
+  .compare h2{color:#fff;font-size:26px;margin-bottom:6px;}
+  .compare p.sub{color:#A9AFC0;font-size:14.5px;margin-bottom:26px;max-width:520px;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th{font-family:'IBM Plex Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--gold);text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.18);}
+  td{padding:12px;border-bottom:1px solid rgba(255,255,255,0.08);}
+  tr td:first-child{color:#fff;font-weight:600;}
+  .npc-col{color:#8B93A8;}
+  .win{color:var(--gold);font-weight:600;font-family:'IBM Plex Mono',monospace;}
+
+  /* FOOTER CTA */
+  .final{text-align:center;padding:70px 0 90px;}
+  .final h2{font-size:32px;max-width:640px;margin:0 auto 14px;}
+  .final p{color:var(--slate-soft);max-width:480px;margin:0 auto 26px;}
+  .final .cta{display:inline-block;background:var(--navy);color:#fff;border-color:var(--navy);padding:14px 34px;font-size:15px;}
+
+  @media(max-width:980px){
+    .plans{grid-template-columns:repeat(2,1fr);}
+    .stat-strip{grid-template-columns:1fr;}
+    .hero h1{font-size:32px;}
+    table{font-size:12px;}
+  }
+  @media(max-width:600px){
+    .plans{grid-template-columns:1fr;}
+    .compare{padding:26px 18px;}
+  }
+</style>
+</head>
+<body>
+
+  <section class="hero">
+    <div class="wrap">
+      <div class="eyebrow">EstateXchange · Agent Subscriptions</div>
+      <h1>Every listing deserves a chance to be seen. <em>On EstateXchange, they all get one.</em></h1>
+      <p class="lede">Nigeria Property Centre caps you at 1 premium slot per 5 listings — and boosts only half of those. EstateXchange gives you more room to grow, and a plan where nothing sits invisible.</p>
+      <div class="stat-strip">
+        <div class="stat"><div class="num">up to 90%</div><div class="lbl">cheaper than NPC's equivalent tier</div></div>
+        <div class="stat"><div class="num">100%</div><div class="lbl">of listings boostable on Premium</div></div>
+        <div class="stat"><div class="num">₦0</div><div class="lbl">to start listing today</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Plans</div>
+        <h2>Four plans. No slider, no guesswork.</h2>
+        <p>Each ring shows the share of your active listings that can be boosted that month — the single number NPC hides inside a slider.</p>
+        <div class="legend">
+          <div><b>Not rated</b>Clients can't leave you a rating yet</div>
+          <div><b>Private</b>Clients can rate you, but only you see the score</div>
+          <div><b>Public</b>Your rating is visible to clients and investors browsing the platform</div>
+        </div>
+      </div>
+
+      <div class="plans">
+
+        <!-- FREE -->
+        <div class="plan">
+          <div class="plan-name">Free</div>
+          <div class="plan-tag">For agents just getting started</div>
+          <div class="gauge-row">
+            <div class="gauge" style="background:conic-gradient(var(--line) 0deg 360deg);">
+              <div class="hole"><span class="pct">0%</span></div>
+            </div>
+            <div class="gauge-label"><b>0 of 5</b>listings boostable</div>
+          </div>
+          <div class="price-row"><span class="price">₦0</span> <span class="per">/mo</span></div>
+          <div class="vs-npc">Same as NPC's free tier — but 5x the listings</div>
+          <ul class="feat-list">
+            <li><span>Active listings</span><span>5</span></li>
+            <li><span>Premium/mo</span><span>0</span></li>
+            <li><span>Boosts/mo</span><span>0</span></li>
+            <li><span>Agent ratings</span><span>Not rated</span></li>
+          </ul>
+          <a class="cta" href="#">Start free</a>
+          <div class="upgrade-note"><b>Why upgrade</b>Once you list your 6th property, you're capped — and clients can't rate you yet either. Regular unlocks both for ₦4,500/mo.</div>
+        </div>
+
+        <!-- REGULAR -->
+        <div class="plan">
+          <div class="plan-name">Regular</div>
+          <div class="plan-tag">For active solo agents</div>
+          <div class="gauge-row">
+            <div class="gauge" style="background:conic-gradient(var(--gold) 0deg 120deg, var(--line) 120deg 360deg);">
+              <div class="hole"><span class="pct">33%</span></div>
+            </div>
+            <div class="gauge-label"><b>10 of 30</b>listings boostable</div>
+          </div>
+          <div class="price-row"><span class="price">₦4,500</span> <span class="per">/mo</span></div>
+          <div class="vs-npc">50% cheaper than NPC Pro 5 — 3x the listings</div>
+          <ul class="feat-list">
+            <li><span>Active listings</span><span>30</span></li>
+            <li><span>Premium/mo</span><span>15</span></li>
+            <li><span>Boosts/mo</span><span>10</span></li>
+            <li><span>Agent ratings</span><span>Private</span></li>
+          </ul>
+          <a class="cta" href="#">Choose Regular</a>
+          <div class="upgrade-note"><b>Why upgrade</b>Clients can rate you here, but only you can see the score. Standard makes your ratings
+             public to clients and investors, and boosts 2 in 3 listings instead of 1 in 3.</div>
+        </div>
+
+        <!-- STANDARD -->
+        <div class="plan">
+          <div class="plan-name">Standard</div>
+          <div class="plan-tag">For agencies building a name</div>
+          <div class="gauge-row">
+            <div class="gauge" style="background:conic-gradient(var(--gold) 0deg 240deg, var(--line) 240deg 360deg);">
+              <div class="hole"><span class="pct">67%</span></div>
+            </div>
+            <div class="gauge-label"><b>100 of 150</b>listings boostable</div>
+          </div>
+          <div class="price-row"><span class="price">₦22,000</span> <span class="per">/mo</span></div>
+          <div class="vs-npc">80% cheaper than NPC Pro 210 — public ratings included</div>
+          <ul class="feat-list">
+            <li><span>Active listings</span><span>150</span></li>
+            <li><span>Premium/mo</span><span>100</span></li>
+            <li><span>Boosts/mo</span><span>100</span></li>
+            <li><span>Agent ratings</span><span>Public</span></li>
+          </ul>
+          <a class="cta" href="#">Choose Standard</a>
+          <div class="upgrade-note"><b>Why upgrade</b>Your ratings are already public here. Large or fast-moving portfolios just outgrow 150 slots — Premium removes the cap and boosts everything, always.</div>
+        </div>
+
+        <!-- PREMIUM -->
+        <div class="plan premium">
+          <div class="plan-name">Premium</div>
+          <div class="plan-tag">For agencies who never want a listing to go quiet</div>
+          <div class="gauge-row">
+            <div class="gauge" style="background:conic-gradient(var(--gold) 0deg 360deg);">
+              <div class="hole"><span class="pct">100%</span></div>
+            </div>
+            <div class="gauge-label"><b>All listings</b>boostable, always</div>
+          </div>
+          <div class="price-row"><span class="price">₦55,000</span> <span class="per">/mo</span></div>
+          <div class="vs-npc">90% cheaper than NPC's top tier — no boost cap anywhere</div>
+          <ul class="feat-list">
+            <li><span>Active listings</span><span>Unlimited</span></li>
+            <li><span>Premium/mo</span><span>100%</span></li>
+            <li><span>Boosts/mo</span><span>100%</span></li>
+            <li><span>Agent ratings</span><span>Public</span></li>
+          </ul>
+          <a class="cta" href="#">Go Premium</a>
+          <div class="upgrade-note"><b>You're at the top</b>Your ratings are public and every listing is boostable. No plan on NPC, at any price, does that. This is the ceiling — and it's yours.</div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0;">
+    <div class="wrap">
+      <div class="compare">
+        <h2>EstateXchange vs. Nigeria Property Centre</h2>
+        <p class="sub">Matched against NPC's closest equivalent tier at every level.</p>
+        <table>
+          <tr>
+            <th>Plan level</th>
+            <th class="npc-col">NPC price</th>
+            <th>EstateXchange price</th>
+            <th>You save</th>
+            <th>Boostable share</th>
+          </tr>
+          <tr>
+            <td>Entry</td>
+            <td class="npc-col mono">₦9,000 (Pro 5)</td>
+            <td class="mono">₦4,500</td>
+            <td class="win">50% less</td>
+            <td>33% vs NPC's 60%*</td>
+          </tr>
+          <tr>
+            <td>Mid</td>
+            <td class="npc-col mono">₦112,000 (Pro 210)</td>
+            <td class="mono">₦22,000</td>
+            <td class="win">80% less</td>
+            <td>67% vs NPC's 50%</td>
+          </tr>
+          <tr>
+            <td>Top</td>
+            <td class="npc-col mono">₦539,200 (Pro 1,100)</td>
+            <td class="mono">₦55,000</td>
+            <td class="win">90% less</td>
+            <td>100% vs NPC's 50%</td>
+          </tr>
+        </table>
+        <p style="font-size:11.5px;color:#8B93A8;margin-top:16px;">*NPC's boost-to-premium ratio is fixed at 50% across every tier. NPC's own agency-directory badge (what NPC calls "Featured Agent") is locked below their Pro 200 (≈₦108,000/mo). EstateXchange's comparable perk — public client ratings — unlocks at ₦22,000/mo on Standard.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Stop paying NPC prices to keep half your listings invisible.</h2>
+      <p>Start free today, and grow into a plan that actually keeps up with your business.</p>
+      <a class="cta" href="#">Get started on EstateXchange</a>
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+</body>
+</html>
