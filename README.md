@@ -27,8 +27,8 @@ Whether users are looking to buy a house, rent an apartment, purchase land, or e
 
 - **Backend:** PHP
 - **Frontend:** HTML, CSS, JavaScript
-- **Database:** [Add your database technology]
-- **Additional Technologies:** [Add frameworks, libraries, or services used]
+- **Database:** MySQL
+
 
 ## Project Structure
 
